@@ -4,14 +4,14 @@ import chainlit as cl
 from agents import InputGuardrailTripwireTriggered, Runner, SQLiteSession
 from dotenv import load_dotenv
 from nutrition_agent import create_breakfast_advisor, create_exa_server
-from openai import AsyncOpenAI
-from openai.types.responses import ResponseTextDeltaEvent
+from gemini_client import GeminiClient
 
 load_dotenv()
 
 
 @cl.on_chat_start
 async def on_chat_start():
+    cl.user_session.set("tool_metadata", {})
     cl.user_session.set("agent_session", SQLiteSession(cl.user_session.get("id")))
 
 
@@ -23,18 +23,17 @@ async def on_message(message: cl.Message):
 
     msg = cl.Message(content="")
     try:
-        async with AsyncOpenAI(
+        async with GeminiClient(
+            tool_metadata=cl.user_session.get("tool_metadata"),
             api_key=os.environ["GEMINI_API_KEY"],
             base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
         ) as client, create_exa_server() as search:
-            result = Runner.run_streamed(
+            result = await Runner.run(
                 create_breakfast_advisor(search, client),
                 message.content,
                 session=cl.user_session.get("agent_session"),
             )
-            async for event in result.stream_events():
-                if event.type == "raw_response_event" and isinstance(event.data, ResponseTextDeltaEvent):
-                    await msg.stream_token(event.data.delta)
+            msg.content = str(result.final_output)
     except InputGuardrailTripwireTriggered:
         msg.content = "Please ask about food, calories, or breakfast planning."
     except Exception:

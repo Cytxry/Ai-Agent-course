@@ -1,6 +1,5 @@
 import os
 from pathlib import Path
-from urllib.parse import urlencode
 
 import chromadb
 from agents import (
@@ -85,10 +84,13 @@ async def food_topic_guardrail(
 
 
 def create_exa_server():
-    query = urlencode({"exaApiKey": os.environ["EXA_API_KEY"]})
     return MCPServerStreamableHttp(
         name="Exa Search MCP",
-        params={"url": f"https://mcp.exa.ai/mcp?{query}", "timeout": 200},
+        params={
+            "url": "https://mcp.exa.ai/mcp",
+            "headers": {"x-api-key": os.environ["EXA_API_KEY"]},
+            "timeout": 200,
+        },
         client_session_timeout_seconds=200,
         cache_tools_list=True,
         max_retry_attempts=1,
