@@ -6,6 +6,8 @@ import chromadb
 from agents import (
     Agent,
     GuardrailFunctionOutput,
+    OpenAIChatCompletionsModel,
+    set_tracing_disabled,
     RunContextWrapper,
     Runner,
     TResponseInputItem,
@@ -14,6 +16,8 @@ from agents import (
 )
 from agents.mcp import MCPServerStreamableHttp
 from pydantic import BaseModel
+
+set_tracing_disabled(True)
 
 # This is the same code as in the rag.ipynb notebook
 
@@ -71,7 +75,7 @@ guardrail_agent = Agent(
 async def food_topic_guardrail(
     ctx: RunContextWrapper[None], agent: Agent, input: str | list[TResponseInputItem]
 ) -> GuardrailFunctionOutput:
-    result = await Runner.run(guardrail_agent, input, context=ctx.context)
+    result = await Runner.run(guardrail_agent.clone(model=agent.model), input, context=ctx.context)
 
     return GuardrailFunctionOutput(
         output_info=result.final_output,
@@ -91,9 +95,14 @@ def create_exa_server():
     )
 
 
-def create_breakfast_advisor(exa_search_mcp):
+def create_breakfast_advisor(exa_search_mcp, client):
+    model = OpenAIChatCompletionsModel(
+        model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"),
+        openai_client=client,
+    )
     # 1st Agent: Our "Calorie Agent"
     calorie_agent_with_search = Agent(
+        model=model,
         name="Nutrition Assistant",
         instructions="""
         * You are a helpful nutrition assistant giving out calorie information.
@@ -115,6 +124,7 @@ def create_breakfast_advisor(exa_search_mcp):
 
     # 2nd Agent: Our Healthy Breakfast Plan Advisor
     healthy_breakfast_planner_agent = Agent(
+        model=model,
         name="Breakfast Planner Assistant",
         instructions="""
         * You are a helpful assistant that helps with healthy breakfast choices.
@@ -137,6 +147,7 @@ def create_breakfast_advisor(exa_search_mcp):
 
     # 3rd Agent: Breakfast Price Checker
     breakfast_price_checker_agent = Agent(
+        model=model,
         name="Breakfast Price Checker Assistant",
         instructions="""
         * You are a helpful assistant that takes multiple breakfast items (with ingredients and calories) and checks for the price of the ingredients.
@@ -149,6 +160,7 @@ def create_breakfast_advisor(exa_search_mcp):
 
     # 4th Agent: Main Breakfast Advisor that glues everything together
     breakfast_advisor = Agent(
+        model=model,
         name="Breakfast Advisor",
         instructions="""
         * Give prices in INR. You are a breakfast advisor. You come up with meal plans for the user based on their preferences.
